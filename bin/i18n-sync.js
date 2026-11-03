@@ -27,6 +27,8 @@ Options:
   --review-with <p>  Review with this provider for this run: gemini (gemini-3.6-flash) or
                      claude-cli (your logged-in Claude Code, claude-opus-5-5); implies --review
   -y, --yes          Don't ask before spending more than "confirmAbove" (default $1)
+  --allow-deletions  Don't ask before deleting more than "maxDeletions" keys (default 5);
+                     separate from --yes, which only covers cost
   --config <path>    Config file (default: ./${DEFAULT_CONFIG_NAME})
   -h, --help         Show this help
   -v, --version      Show version
@@ -44,6 +46,7 @@ async function main() {
       'no-review': { type: 'boolean' },
       lang: { type: 'string' },
       yes: { type: 'boolean', short: 'y' },
+      'allow-deletions': { type: 'boolean' },
       'review-with': { type: 'string' },
       config: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
@@ -77,15 +80,28 @@ async function main() {
     cfg = withReviewProvider(cfg, values['review-with']);
   }
 
+  /** Ask a yes/no question; without a terminal, fail with `hint` instead. */
+  const ask = async (msg, question, hint) => {
+    const sep = msg.includes('\n') ? '\n' : ' ';
+    if (!process.stdin.isTTY) throw new Error(`${msg}${sep}${hint}`);
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const answer = await rl.question(`${msg}${sep}${question} [y/N] `);
+    rl.close();
+    return /^y(es)?$/i.test(answer.trim());
+  };
+
   /** Ask before spending more than cfg.confirmAbove. */
   const confirm = async (usd) => {
     if (values.yes) return true;
-    const msg = `Estimated cost ~$${usd.toFixed(2)} is above $${cfg.confirmAbove}.`;
-    if (!process.stdin.isTTY) throw new Error(`${msg} Re-run with --yes to proceed.`);
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    const answer = await rl.question(`${msg} Continue? [y/N] `);
-    rl.close();
-    return /^y(es)?$/i.test(answer.trim());
+    return ask(`Estimated cost ~$${usd.toFixed(2)} is above $${cfg.confirmAbove}.`, 'Continue?', 'Re-run with --yes to proceed.');
+  };
+
+  /** Ask before deleting more than cfg.maxDeletions keys. */
+  const confirmDeletions = async (deletions) => {
+    if (values['allow-deletions']) return true;
+    const list = deletions.map((d) => `  delete  ${d.key}  (${d.langs.join(', ')})`).join('\n');
+    const msg = `${deletions.length} keys would be deleted (more than "maxDeletions" ${cfg.maxDeletions}):\n${list}`;
+    return ask(msg, 'Delete them?', 'If that is intended, re-run with --allow-deletions.');
   };
 
   if (command === 'accept') {
@@ -110,6 +126,7 @@ async function main() {
     lang: values.lang,
     review: values.review ? true : values['no-review'] ? false : undefined,
     confirm,
+    confirmDeletions,
     log: (m) => console.log(m),
   });
 

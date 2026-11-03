@@ -23,6 +23,10 @@ test('config validates pricing, thinkingLevel and review', () => {
   assert.throws(() => normalizeConfig({ ...base, thinkingLevel: 'max' }, '/x'), /thinkingLevel/);
   assert.throws(() => normalizeConfig({ ...base, review: { provider: 'openai' } }, '/x'), /review\.provider/);
   assert.throws(() => normalizeConfig({ ...base, review: { batchSize: 0 } }, '/x'), /review\.batchSize/);
+  assert.throws(() => normalizeConfig({ ...base, maxDeletions: -1 }, '/x'), /maxDeletions/);
+  assert.throws(() => normalizeConfig({ ...base, maxDeletions: 1.5 }, '/x'), /maxDeletions/);
+  assert.equal(normalizeConfig({ ...base, maxDeletions: null }, '/x').maxDeletions, null);
+  assert.equal(normalizeConfig(base, '/x').maxDeletions, 5);
   const cfg = normalizeConfig(base, '/x');
   assert.equal(cfg.model, 'gemini-3.5-flash-lite');
   assert.equal(cfg.thinkingLevel, 'minimal');

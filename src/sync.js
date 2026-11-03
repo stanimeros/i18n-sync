@@ -25,6 +25,7 @@ const PROVIDERS = { gemini, anthropic, 'claude-cli': claudeCli };
  * @property {string} [lang]
  * @property {boolean} [review]  override `review.enabled` (CLI --review / --no-review)
  * @property {(estimatedUsd: number) => Promise<boolean>} [confirm] asked when the estimate exceeds `confirmAbove`
+ * @property {(deletions: {key: string, langs: string[]}[]) => Promise<boolean>} [confirmDeletions] asked when more than `maxDeletions` keys would be deleted
  * @property {(args: {items: any[], sourceLang: string, targetLang: string, cfg: any, note?: string, onUsage?: Function}) => Promise<Record<string,string>>} [translate]
  *   injected translate function (defaults to the configured provider)
  * @property {(args: {items: any[], sourceLang: string, targetLang: string, cfg: any, onUsage?: Function}) => Promise<Record<string,any>>} [reviewBatch]
@@ -188,6 +189,24 @@ async function confirmCost(estimate, cfg, opts, log) {
 }
 
 /**
+ * A run that deletes many keys at once is usually a mistake upstream (e.g. a cleanup script that missed
+ * dynamically built keys), and deleting would also drop their hand-written translations. Only keys the
+ * primary had (per the lock) count: surplus array elements that exist in a single target language are
+ * cleanup, not lost content. Above `cfg.maxDeletions` such keys, ask `opts.confirmDeletions`.
+ * Without a callback (library use) nothing is asked.
+ */
+async function confirmDeletions(deletions, cfg, lock, opts) {
+  const byKey = new Map();
+  for (const d of deletions) {
+    if (lock?.languages?.[cfg.primary]?.[d.key] === undefined) continue;
+    byKey.set(d.key, [...(byKey.get(d.key) ?? []), ...d.langs]);
+  }
+  const counted = [...byKey].map(([key, langs]) => ({ key, langs }));
+  if (cfg.maxDeletions === null || counted.length <= cfg.maxDeletions || !opts.confirmDeletions) return;
+  if (!(await opts.confirmDeletions(counted))) throw new Error('Aborted: deletions not confirmed.');
+}
+
+/**
  * Run a full sync (or check / dry run).
  * @param {import('./config.js').Config} cfg
  * @param {SyncOptions} [opts]
@@ -225,6 +244,7 @@ export async function runSync(cfg, opts = {}) {
     return report;
   }
 
+  await confirmDeletions(plan.deletions, cfg, lock, opts);
   if (plan.jobs.length) {
     if (!opts.translate) PROVIDERS[cfg.provider].assertReady(cfg);
     if (reviewOn && !opts.reviewBatch) assertReviewReady(cfg);

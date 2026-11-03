@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Deletion guard: a run that would delete more than `maxDeletions` keys (default 5) lists them and asks first. Catches upstream mistakes such as a cleanup script that removes dynamically built keys, which would also drop their hand-written translations. Only keys the primary language had count; surplus array elements in a single target language do not.
+- **Behavior change for CI:** without a terminal, such a run now stops with an error instead of deleting. Pass `--allow-deletions` (separate from `--yes`) or set `"maxDeletions": null` to keep the old behavior. `--check` and `--dry-run` are unaffected.
+
 ## 0.3.2
 
 - `i18n-sync accept [--lang] [--only]`: mark current values as in sync without translating, for one-language hand fixes that should not propagate.

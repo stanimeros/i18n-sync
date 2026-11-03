@@ -193,6 +193,9 @@ export function normalizeConfig(raw, baseDir) {
   if (raw.confirmAbove !== undefined && raw.confirmAbove !== null && !(typeof raw.confirmAbove === 'number' && raw.confirmAbove >= 0)) {
     errors.push('"confirmAbove" must be a non-negative number (USD) or null.');
   }
+  if (raw.maxDeletions !== undefined && raw.maxDeletions !== null && !(Number.isInteger(raw.maxDeletions) && raw.maxDeletions >= 0)) {
+    errors.push('"maxDeletions" must be a non-negative integer or null.');
+  }
 
   const rv = raw.review ?? {};
   if (typeof rv !== 'object' || Array.isArray(rv) || rv === null) {
@@ -244,6 +247,7 @@ export function normalizeConfig(raw, baseDir) {
     thinkingLevel: raw.thinkingLevel !== undefined ? raw.thinkingLevel : (/^gemini-2\./.test(model) ? null : 'minimal'),
     pricing,
     confirmAbove: raw.confirmAbove === undefined ? 1 : raw.confirmAbove,
+    maxDeletions: raw.maxDeletions === undefined ? 5 : raw.maxDeletions,
     review,
     baseDir,
     lockPath: path.resolve(baseDir, lockFile),

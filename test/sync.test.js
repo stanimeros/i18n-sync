@@ -216,3 +216,49 @@ test('accept: a hand fix in one language is not propagated', async () => {
   assert.equal(r.pending, false);
   assert.equal(t.calls.length, 0);
 });
+
+test('deleting more than maxDeletions keys asks; declining aborts without changing anything', async () => {
+  const dir = tmpDir();
+  const cfg = makeConfig(dir, { gitContext: false, maxDeletions: 1 });
+  write(dir, 'locales/en.json', { a: 'A', b: 'B', c: 'C' });
+  await runSync(cfg, { translate: fake() });
+  write(dir, 'locales/en.json', { a: 'A' });
+  let asked;
+  await assert.rejects(runSync(cfg, { translate: fake(), confirmDeletions: async (keys) => { asked = keys; return false; } }), /not confirmed/);
+  assert.deepEqual(asked, [{ key: 'b', langs: ['el', 'de'] }, { key: 'c', langs: ['el', 'de'] }]);
+  assert.deepEqual(readJson(dir, 'locales/el.json'), { a: '[el] A', b: '[el] B', c: '[el] C' });
+
+  await runSync(cfg, { translate: fake(), confirmDeletions: async () => true });
+  assert.deepEqual(readJson(dir, 'locales/el.json'), { a: '[el] A' });
+});
+
+test('deletions up to maxDeletions do not ask', async () => {
+  const dir = tmpDir();
+  const cfg = makeConfig(dir, { gitContext: false, maxDeletions: 1 });
+  write(dir, 'locales/en.json', { a: 'A', b: 'B' });
+  await runSync(cfg, { translate: fake() });
+  write(dir, 'locales/en.json', { a: 'A' });
+  await runSync(cfg, { translate: fake(), confirmDeletions: async () => assert.fail('should not ask') });
+  assert.deepEqual(readJson(dir, 'locales/el.json'), { a: '[el] A' });
+});
+
+test('maxDeletions: null never asks', async () => {
+  const dir = tmpDir();
+  const cfg = makeConfig(dir, { gitContext: false, maxDeletions: null });
+  write(dir, 'locales/en.json', { a: 'A', b: 'B', c: 'C' });
+  await runSync(cfg, { translate: fake() });
+  write(dir, 'locales/en.json', { a: 'A' });
+  await runSync(cfg, { translate: fake(), confirmDeletions: async () => assert.fail('should not ask') });
+  assert.deepEqual(readJson(dir, 'locales/el.json'), { a: '[el] A' });
+});
+
+test('surplus array elements in one target language do not count toward maxDeletions', async () => {
+  const dir = tmpDir();
+  const cfg = makeConfig(dir, { gitContext: false, maxDeletions: 0 });
+  write(dir, 'locales/en.json', { l: ['x'] });
+  await runSync(cfg, { translate: fake() });
+  write(dir, 'locales/el.json', { l: ['[el] x', 'y', 'z'] });
+  write(dir, 'locales/en.json', { l: ['x2'] });
+  await runSync(cfg, { translate: fake(), confirmDeletions: async () => assert.fail('should not ask') });
+  assert.deepEqual(readJson(dir, 'locales/el.json'), { l: ['[el] x2'] });
+});

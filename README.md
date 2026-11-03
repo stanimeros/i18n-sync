@@ -50,6 +50,7 @@ Commit `i18n.lock.json` together with your locale files.
 | `pricing` | `{}` | USD per 1M tokens, `{"<model>": {"input": 1, "output": 5}}`. Overrides or extends the built-in table (see [Cost](#cost)) |
 | `review` | disabled | Optional review step, see [Review](#review) |
 | `confirmAbove` | `1` | Ask before a run whose estimated cost exceeds this many USD (`null` = never ask), see [Cost](#cost) |
+| `maxDeletions` | `5` | Ask before a run that deletes more than this many of the primary language's keys (`null` = never ask). Without a terminal it stops; pass `--allow-deletions` (not covered by `--yes`) to proceed |
 | `batchSize` | `40` | Max strings per request |
 | `concurrency` | `8` | Parallel requests |
 | `context` | `""` | Free-text description of your product/audience for the translator |
